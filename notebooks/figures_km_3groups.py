@@ -1,7 +1,7 @@
 import marimo
 
 __generated_with = "0.25.2"
-app = marimo.App(width="medium", auto_download=["ipynb", "html"])
+app = marimo.App(width="full", auto_download=["ipynb", "html"])
 
 
 @app.cell
@@ -21,7 +21,7 @@ def _(DataLoader, F, models_dir, tensor_dir_test):
 
     # from torch.utils.data import DataLoader
 
-
+    patientstable = "baseline_characteristics.csv"
     conf = config.Configuration()
     conf.set_outputdir(abspath(join( '..', 'figures', 'extEU_KM3groups')))
 
@@ -135,6 +135,8 @@ def _(DataLoader, F, models_dir, tensor_dir_test):
         df,
         join,
         mo,
+        np,
+        patientstable,
         pd,
         plt,
         run_test,
@@ -151,7 +153,7 @@ def _(mo):
 
 
 @app.cell
-def _(Path, columns, data_dir, pd, run_test):
+def _(Path, columns, data_dir, np, patientstable, pd, run_test):
     _outfile = Path(f"output_exteu_t1w.csv")
     if _outfile.exists():
         df_t1w = pd.read_csv(_outfile)
@@ -211,7 +213,26 @@ def _(Path, columns, data_dir, pd, run_test):
     df_flair.loc[df_flair.name.str.contains("_cst"), "name"] = "CST"
     df_flair.loc[df_flair.name.str.contains("_wst"), "name"] = "WST"
     df_flair.loc[df_flair.name.str.contains("_mdt"), "name"] = "MDT"
+
+    pat_df = pd.read_csv(patientstable, dtype={"site":str})
+    country_sites = {"DE": ["396.0", "346.0"], "ES": ["326.0"]}
+
+    pat_df["country"] = np.nan
+
+
+    for country, sites in country_sites.items():
+        pat_df.loc[pat_df.site.isin(sites), "country"] = country
+
+    country_df = pat_df[['mpi', 'country']]
+
+    df_t1w = df_t1w.merge(right=country_df, left_on='eid', right_on='mpi', how='left')
+    df_flair = df_flair.merge(right=country_df, left_on='eid', right_on='mpi', how='left')
     return df_flair, df_t1w
+
+
+@app.cell
+def _():
+    return
 
 
 @app.cell
@@ -298,12 +319,6 @@ def _(
 
 
 @app.cell
-def _(df_t1w):
-    df_t1w["name"].unique().tolist()
-    return
-
-
-@app.cell
 def _(columns, data_dir, join, pd):
     events_dfs = {}
 
@@ -331,12 +346,26 @@ def _(df_flair, df_t1w, events_dfs, plt, test_functions):
 
     plt.savefig("kmplots_intermediate.svg")
     plt.show()
-    return (fig,)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Split into DE/ES datasets
+    """)
+    return
 
 
 @app.cell
-def _(fig):
-    fig
+def _(df_flair, df_t1w, events_dfs, mo, plt, test_functions):
+    for _cntry in ["DE", "ES"]:
+        _ax,_f = test_functions.kmplotter_multimodal({"MPRAGE": df_t1w.query(f'country == "{_cntry}"'), "FLAIR": df_flair.query(f'country == "{_cntry}"')}, events_dfs)
+        mo.md(f"# {_cntry}")
+        plt.savefig(f"kmplots_intermediate_{_cntry}.svg")
+        plt.show()
+
+        mo.md(f"# {_cntry}")
     return
 
 

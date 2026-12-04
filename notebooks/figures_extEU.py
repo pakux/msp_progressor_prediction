@@ -297,11 +297,13 @@ def _(
 
             fpr, tpr, _ = roc_curve(subset[y_true], subset[y_score])
             roc_auc = auc(fpr, tpr)
+
+            print(y_true_array)
             roc_mean, roc_lower, roc_upper = bootstrap_auc(
                 y_true_array, y_score_array, curve="roc"
             )
             ax = sns.lineplot(
-                x=fpr, y=tpr, label=f"{data_name} (AUC = {roc_auc:.2f})", ax=ax
+                x=fpr, y=tpr, label=f"{data_name} (AUC = {roc_auc:.2f} [{roc_lower:.2f}–{roc_upper:.2f}])", ax=ax
             )
 
         sns.lineplot(x=[0, 1], y=[0, 1], linestyle="--", ax=ax)
@@ -349,6 +351,18 @@ def _(
                 ax=ax,
             )
 
+            line_color = ax.get_lines()[-1].get_color()
+            ax.axhline(
+                y=pos_rate,
+                xmin=0,
+                xmax=1,
+                color=line_color,
+                linestyle="--",
+                alpha=0.7,
+                linewidth=2,
+            )
+            # sns.lineplot(x=[0, 1], y=[pos_rate, pos_rate], linestyle="--", ax=ax)
+
         # plt.hlines(
         # pos_rate,
         # 0,
@@ -358,7 +372,7 @@ def _(
         # label=f"Baseline = {pos_rate:.3f}",
         # ax=ax
         # )
-        sns.lineplot(x=[0, 1], y=[pos_rate, pos_rate], linestyle="--", ax=ax)
+
 
         ax.set_xlim([0.0, 1.0])
         ax.set_ylim([0.0, 1.05])
@@ -5650,7 +5664,7 @@ def _(matplotlib, plt):
             (right column, FLAIR)
         xlim: list of int
         ylim: list of int
-    
+
         """
         assert len(t1figs) == len(flairfigs), "Both lists must have the same length"
 
@@ -5665,7 +5679,7 @@ def _(matplotlib, plt):
             global_ylim = [float("inf"), float("-inf")]
         else:
             global_ylim = ylim
-    
+
 
         for ax in all_axes:
             xlim = ax.get_xlim()
@@ -5896,18 +5910,7 @@ def _(
 
 
 @app.cell
-def _(
-    fsgrid,
-    fsregions_df,
-    fsregions_molten_df,
-    order_regions,
-    plt,
-    sns,
-    test_order,
-):
-
-    print(fsregions_molten_df)
-
+def _(fsgrid, fsregions_df, order_regions, plt, sns, test_order):
     _fsgrid = sns.FacetGrid(
         fsregions_df,
         # x='region',
@@ -5970,6 +5973,37 @@ def _(
     # plt.savefig(join(output_dir, "regional_attention.png"))
 
     plt.show()
+    return
+
+
+@app.cell
+def _(pd):
+    fsregions_df
+
+
+    # read region means
+    fsregions_df = pd.read_csv("region_means.tsv", sep="\t", dtype={"subject": str})
+    fsregions_df["neurotes"] = fsregions_df.neurotes.str.upper()
+
+    return (fsregions_df,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Kaplan Meyers
+
+    - high risk: T1 and Flair high
+    - low risk: T1 and Flair low
+    - intermediate: T1 high and Flair low / T1 low and Flair high
+
+    See `figures_km_3groups.py`
+    """)
+    return
+
+
+@app.cell
+def _():
     return
 
 

@@ -16,7 +16,7 @@ from sklearn.metrics import (
     average_precision_score,
     precision_recall_curve,
 )
-from lifelines import KaplanMeierFitter
+from lifelines import KaplanMeierFitter, CoxPHFitter
 from lifelines.plotting import add_at_risk_counts
 from lifelines.statistics import logrank_test
 
@@ -454,6 +454,37 @@ def find_optimal_thresholds(y_true, y_score):
     }
 
 
+def pairwise_comparison(df, group_a, group_b):
+    """
+    Log-rank test and Cox hazard ratio (group_b vs. group_a) between two
+    risk groups. Returns (p_value, hr, [hr_ci_lower, hr_ci_upper]);
+    NaN if the comparison is not computable (empty group / no events).
+    """
+    sub = df[df["risk_group"].isin([group_a, group_b])]
+    if sub["risk_group"].nunique() < 2 or sub["event"].sum() == 0:
+        return np.nan, np.nan, [np.nan, np.nan]
+
+    lr = logrank_test(
+        sub.loc[sub["risk_group"] == group_a, "time"],
+        sub.loc[sub["risk_group"] == group_b, "time"],
+        sub.loc[sub["risk_group"] == group_a, "event"],
+        sub.loc[sub["risk_group"] == group_b, "event"],
+    )
+
+    df_cox = sub[["time", "event", "risk_group"]].copy()
+    df_cox["risk_group"] = (df_cox["risk_group"] == group_b).astype(int)
+    df_cox.columns = ["T", "E", "risk_group"]
+
+    cph = CoxPHFitter()
+    cph.fit(df_cox, duration_col="T", event_col="E")
+
+    return (
+        lr.p_value,
+        cph.hazard_ratios_.iloc[0],
+        cph.confidence_intervals_.iloc[0].to_list(),
+    )
+
+
 def kmplotter_multimodal(
     dataframes: dict,
     event_dfs: pd.DataFrame,
@@ -570,6 +601,41 @@ def kmplotter_multimodal(
             ax[axrow, 0].set_xlabel("")
             ax[axrow, 0].set_ylim(ymin=0)
 
+        # Add Hazard Ratio
+        p_inter, hr_inter, hr_inter_ci = pairwise_comparison(df, 0, 1)
+        p_high, hr_high, hr_high_ci = pairwise_comparison(df, 0, 2)
+
+        textstr = (
+            "Hazard Ratio (vs. Low Risk):\n"
+            f"Low vs. Intermediate: HR = {hr_inter:.2f} "
+            f"[{hr_inter_ci[0]:.2f} – {hr_inter_ci[1]:.2f}], p = {p_inter:.4f}\n"
+            f"Low vs. High:         HR = {hr_high:.2f} "
+            f"[{hr_high_ci[0]:.2f} – {hr_high_ci[1]:.2f}], p = {p_high:.4f}"
+        )
+
+        props = dict(boxstyle="round", facecolor="wheat", alpha=0.8)
+        ax[axrow, 0].text(
+            0.02,
+            0.02,
+            textstr,
+            transform=ax[axrow, 0].transAxes,
+            fontsize=12,
+            verticalalignment="bottom",
+            bbox=props,
+        )
+        # place legend directly above the stats textbox
+        text_obj = ax[axrow, 0].texts[-1]
+        fig_ = ax[axrow, 0].figure
+        fig_.canvas.draw()
+        text_bbox = text_obj.get_window_extent(fig_.canvas.get_renderer())
+        text_bbox = text_bbox.transformed(ax[axrow, 0].transAxes.inverted())
+        ax[axrow, 0].legend(
+            loc="lower left",
+            bbox_to_anchor=(0.02, text_bbox.y1 + 0.01),
+            fontsize=12,
+            framealpha=0.9,
+        )
+
         ### Add irtermediate  plots seperately i.e. flair and t1w
 
         multimodal_df = pd.DataFrame()
@@ -595,11 +661,11 @@ def kmplotter_multimodal(
         df.dropna(inplace=True)
         kmf = KaplanMeierFitter()
 
-        print(df["risk_group"])
-
         for group, dataframe in dataframes.items():
             mask = df["risk_group"] == group
-            kmf.fit(df.loc[mask, "time"], df.loc[mask, "event"], label=group)
+
+            label = f"{group} High Risk (n={mask.sum()})"
+            kmf.fit(df.loc[mask, "time"], df.loc[mask, "event"], label=label)
             kmf.plot_survival_function(
                 ax=ax[axrow, 1],
                 ci_show=True,
@@ -609,6 +675,36 @@ def kmplotter_multimodal(
             )
             ax[axrow, 1].set_xlabel("")
             ax[axrow, 1].set_ylim(ymin=0)
+        ax[axrow, 1].legend(loc="lower left", fontsize=12, framealpha=0.9)
+
+        # Add Hazard Ratio
+        p, hr, hr_ci = pairwise_comparison(df, "FLAIR", "MPRAGE")
+
+        textstr = (
+            f"Intermediate: HR = {hr:.2f} "
+            f"[{hr_ci[0]:.2f} – {hr_ci[1]:.2f}], p = {p:.4f}"
+        )
+        ax[axrow, 1].text(
+            0.02,
+            0.02,
+            textstr,
+            transform=ax[axrow, 1].transAxes,
+            fontsize=12,
+            verticalalignment="bottom",
+            bbox=props,
+        )
+        # place legend directly above the stats textbox
+        text_obj = ax[axrow, 1].texts[-1]
+        fig_ = ax[axrow, 1].figure
+        fig_.canvas.draw()
+        text_bbox = text_obj.get_window_extent(fig_.canvas.get_renderer())
+        text_bbox = text_bbox.transformed(ax[axrow, 1].transAxes.inverted())
+        ax[axrow, 1].legend(
+            loc="lower left",
+            bbox_to_anchor=(0.02, text_bbox.y1 + 0.01),
+            fontsize=12,
+            framealpha=0.9,
+        )
 
     ax[axrow, 1].set_xlabel("Time (days)", fontsize=14, fontweight="bold")
     ax[axrow, 0].set_xlabel("Time (days)", fontsize=14, fontweight="bold")
