@@ -304,7 +304,7 @@ def plot_kaplan_meier2(
 
         kmf.plot_survival_function(
             ax=ax,
-            ci_show=True,
+            ci_show=False,
             color=colors[idx],
             linewidth=2.5,
             alpha=0.5,
@@ -590,7 +590,7 @@ def kmplotter_multimodal(
             kmf.fit(df.loc[mask, "time"], df.loc[mask, "event"], label=label)
             kmf.plot_survival_function(
                 ax=ax[axrow, 0],
-                ci_show=True,
+                ci_show=False,
                 color=colors[idx],
                 linewidth=2.5,
                 alpha=0.5,
@@ -668,7 +668,7 @@ def kmplotter_multimodal(
             kmf.fit(df.loc[mask, "time"], df.loc[mask, "event"], label=label)
             kmf.plot_survival_function(
                 ax=ax[axrow, 1],
-                ci_show=True,
+                ci_show=False,
                 color=modcolors[group],
                 linewidth=2.5,
                 alpha=0.5,
