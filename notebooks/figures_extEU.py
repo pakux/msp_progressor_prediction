@@ -2631,14 +2631,24 @@ def _(join, np, order_regions, output_dir, pd, plt, sns, t, test_order):
 
         return f"{mean_val:0.3f} [{ci_lower:0.3f} - {ci_upper:0.3f}]"
 
+
     # read region means
-    fsregions_df = pd.read_csv("region_means.tsv", sep="\t", dtype={"subject": str})
-    fsregions_df["neurotes"] = fsregions_df.neurotes.str.upper()
+    fsregionsde_df = pd.read_csv("region_means_DE.tsv", sep="\t", dtype={"subject": str})
+    fsregionsde_df["neurotest"] = fsregionsde_df.neurotest.str.upper()
+    fsregionsde_df["country"] = "DE"
+
+    fsregionses_df = pd.read_csv("region_means_ES.tsv", sep="\t", dtype={"subject": str})
+    fsregionses_df["neurotest"] = fsregionses_df.neurotest.str.upper()
+    fsregionses_df["country"] = "ES"
+
+    fsregions_df = pd.concat((fsregionsde_df, fsregionses_df))
+
+
 
     # We don't need to aggregate the rows it's easier if we put together stuff from the original table
 
     fsregions_molten_df = fsregions_df.groupby(
-        by=["neurotes", "modality", "region"]
+        by=["neurotest", "modality", "region"]
     ).aggregate(
         {
             "mean_intensity": [
@@ -2655,24 +2665,31 @@ def _(join, np, order_regions, output_dir, pd, plt, sns, t, test_order):
     fsgrid = sns.FacetGrid(
         fsregions_df,
         # x='region',
-        row="neurotes",
+        row="neurotest",
         col="modality",
-        hue="neurotes",
         row_order=test_order,
         sharey=True,
         sharex=True,
         height=4,
-        aspect=1.5,
+        aspect=1.5
     )
     fsgrid.map_dataframe(
         sns.barplot,
-        "region",
-        "mean_intensity",
+        x = "region",
+        y = "mean_intensity",
+        hue="country",
+        hue_order=["DE", "ES"],
+        dodge=True,
         errorbar=("ci", 95),
         order=order_regions,
+        palette = {"DE": "#4C72B0", "ES": "#C44E52"},
     )
     fsgrid.set_titles(row_template="", col_template="{col_name}")
     fsgrid.set_axis_labels("")
+
+    fsgrid.add_legend(title="Country", frameon=True)
+    sns.move_legend(fsgrid, "lower right", bbox_to_anchor=(1.02, 0.9), frameon=False)
+
 
     # Rotate x-axis tick labels
     for _ax in fsgrid.axes.flat:
@@ -2714,75 +2731,7 @@ def _(join, np, order_regions, output_dir, pd, plt, sns, t, test_order):
     plt.savefig(join(output_dir, "regional_attention.png"))
 
     plt.show()
-
-    # fsgrid_tracts = sns.FacetGrid(
-    #     fsregions_df,
-    #     # x='region',
-    #     row="neurotes",
-    #     col="modality",
-    #     hue="neurotes",
-    #     row_order=test_order,
-    #     sharey=True,
-    #     sharex=True,
-    #     height=4,
-    #     aspect=0.8,
-    # )
-    # fsgrid_tracts.map_dataframe(
-    #     sns.barplot,
-    #     "region",
-    #     "mean_intensity",
-    #     errorbar=("ci", 95),
-    #     order=order_regions_tracts,
-    # )
-    # fsgrid_tracts.set_titles(row_template="", col_template="{col_name}")
-    # fsgrid_tracts.set_axis_labels("")
-
-    # # Rotate x-axis tick labels
-    # for _ax in fsgrid_tracts.axes.flat:
-    #     _ax.tick_params(axis="x", rotation=60, labelrotation_mode="xtick")
-    #     _ax.set_xlabel("")
-    #     _ax.set_ylabel("attention")
-
-    # for _i, _ax in enumerate(fsgrid_tracts.axes):
-    #     _bbox = _ax[0].get_position()  # Get subplot position in figure coordinates
-    #     fsgrid_tracts.fig.text(
-    #         _bbox.x0 - 0.1,  # 2.5% of figure width to the left
-    #         _bbox.y0 + _bbox.height / 2,  # Vertically centered
-    #         fsgrid_tracts.row_names[_i],  # Row title
-    #         ha="right",
-    #         va="center",
-    #         rotation=90,
-    #         fontsize=20,
-    #         weight=700,
-    #     )
-    #     for _j, _axcol in enumerate(_ax):
-    #         if _i == 0:
-    #             fsgrid_tracts.col_names[_j] = (
-    #                 "MPRAGE"
-    #                 if fsgrid_tracts.col_names[_j].lower() == "t1w"
-    #                 else fsgrid_tracts.col_names[_j]
-    #             )
-    #             fsgrid.col_names[_j] = (
-    #                 "FLAIR"
-    #                 if fsgrid_tracts.col_names[_j].lower() == "flair"
-    #                 else fsgrid_tracts.col_names[_j]
-    #             )
-
-    #             _axcol.set_title(fsgrid_tracts.col_names[_j], fontsize=20, weight=700)
-
-    #         else:
-    #             _axcol.set_title("")
-
-    # # plt.savefig("regional_attention.svg")
-    # # plt.savefig("regional_attention.png")
-
-    # plt.show()
     return fsgrid, fsregions_df, fsregions_molten_df
-
-
-@app.cell
-def _():
-    return
 
 
 @app.cell
@@ -5648,7 +5597,7 @@ def _(
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(matplotlib, plt):
     def display_axes_grid2(t1figs, flairfigs , xlim=None, ylim=None):
         """
@@ -5875,7 +5824,7 @@ def _(matplotlib, plt):
     return (display_axes_grid2,)
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _(
     df_flair,
     df_t1w,
@@ -5974,18 +5923,6 @@ def _(fsgrid, fsregions_df, order_regions, plt, sns, test_order):
 
     plt.show()
     return
-
-
-@app.cell
-def _(pd):
-    fsregions_df
-
-
-    # read region means
-    fsregions_df = pd.read_csv("region_means.tsv", sep="\t", dtype={"subject": str})
-    fsregions_df["neurotes"] = fsregions_df.neurotes.str.upper()
-
-    return (fsregions_df,)
 
 
 @app.cell(hide_code=True)
